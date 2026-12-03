@@ -61,34 +61,42 @@ void ESPNowComponent::setup() {
 
   ESP_LOGCONFIG(TAG, "ESP-NOW setup complete");
 }
+
 void ESPNowComponent::loop() {
   while (!receive_queue_.empty()) {
     std::unique_ptr<ESPNowPacket> packet = std::move(this->receive_queue_.front());
     this->receive_queue_.pop();
-#if ESPHOME_VERSION_CODE >= VERSION_CODE(2022, 1, 0)
-    ESP_LOGD(TAG, "mac: %s, data: %s", format_hex_pretty(packet->get_bssid().data(), 6).c_str(),
-             format_hex_pretty(packet->get_data()).c_str());
-#else
-    ESP_LOGD(TAG, "mac: %s, data: %s", hexencode(packet->get_bssid().data(), 6).c_str(),
-             hexencode(packet->get_data()).c_str());
-#endif
+
+    char mac_buf[18];
+    char data_buf[768];
+    format_hex_pretty_to(mac_buf, packet->get_bssid().data(), 6);
+    format_hex_pretty_to(data_buf, packet->get_data().data(), packet->get_data().size());
+    ESP_LOGD(TAG, "mac: %s, data: %s", mac_buf, data_buf);
+
     for (auto *listener : this->listeners_)
       listener->on_esp_now_message(*packet);
 
     this->on_packet_->trigger(*packet);
   }
 }
+
 void ESPNowComponent::dump_config() { ESP_LOGCONFIG(TAG, "esp_now:"); }
 
 #ifdef USE_ESP8266
 void ESPNowComponent::on_data_received(uint8_t *bssid, uint8_t *data, uint8_t len) {
+  if (global_esp_now == nullptr)
+    return;
   auto packet = make_unique<ESPNowPacket>(bssid, data, len);
 #elif defined(USE_ESP32)
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 void ESPNowComponent::on_data_received(const esp_now_recv_info_t *esp_now_info, const uint8_t *data, int len) {
+  if (global_esp_now == nullptr || esp_now_info == nullptr)
+    return;
   auto packet = make_unique<ESPNowPacket>(esp_now_info->src_addr, data, len);
 #else
 void ESPNowComponent::on_data_received(const uint8_t *bssid, const uint8_t *data, int len) {
+  if (global_esp_now == nullptr)
+    return;
   auto packet = make_unique<ESPNowPacket>(bssid, data, len);
 #endif
 #endif
