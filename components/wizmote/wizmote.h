@@ -1,9 +1,10 @@
 #pragma once
 
-#include "esphome/components/esp_now/esp_now_component.h"
+#include "esphome/components/espnow/espnow_component.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/helpers.h"
 
+#include <cstring>
 #include <map>
 
 namespace esphome {
@@ -32,17 +33,18 @@ typedef struct __attribute__((__packed__)) WizMotePacket {
   uint8_t batteryLevel; // WiZMote batteryLevel out of 100
   uint8_t mac[4];       // CCM MAC (Message Authentication Code)
 
-  static inline WizMotePacket build(esp_now::ESPNowPacket espnow_packet) {
-    WizMotePacket packet;
-    memcpy(packet.bssid, espnow_packet.get_bssid().data(), 6);
-    memcpy(&packet.program, espnow_packet.get_data().data(), espnow_packet.get_data().size());
+  static inline WizMotePacket build(const espnow::ESPNowRecvInfo &info, const uint8_t *data, uint8_t size) {
+    WizMotePacket packet{};
+    memcpy(packet.bssid, info.src_addr, 6);
+    uint8_t copy_len = size < (sizeof(WizMotePacket) - 6) ? size : (sizeof(WizMotePacket) - 6);
+    memcpy(&packet.program, data, copy_len);
     return packet;
   }
 } WizMotePacket;
 
-class WizMoteListener : public esp_now::ESPNowListener {
+class WizMoteListener : public espnow::ESPNowPacketHandler {
  public:
-  void on_esp_now_message(esp_now::ESPNowPacket packet) override;
+  bool on_packet(const espnow::ESPNowRecvInfo &info, const uint8_t *data, uint8_t size) override;
 
   Trigger<WizMotePacket> *get_on_button_trigger() { return this->on_button_; }
 
