@@ -4,27 +4,26 @@
 namespace esphome {
 namespace wizmote {
 
-void WizMoteListener::on_esp_now_message(esp_now::ESPNowPacket packet) {
-  // Drop oversized packets (like WiZ SpaceSense/status payloads) 
-  // to prevent heap memory corruption and CPU watchdog panics. 
-  // Standard WiZmote packets are 13 bytes.
-  if (packet.get_data().size() > 20) {
-    return; 
+bool WizMoteListener::on_packet(const espnow::ESPNowRecvInfo &info, const uint8_t *data, uint8_t size) {
+  if (size < 13 || size > 20) {
+    return false;
   }
 
-  WizMotePacket wizmote = WizMotePacket::build(packet);
+  if (data[0] != 0x91 && data[0] != 0x81) {
+    return false;
+  }
 
-  // --- OPTIMIZED LOGGING ---
-  // This executes only for legitimate, small packets that pass the gate.
-  // It prints the parsed data directly, bypassing the muted esp_now debug spray.
+  WizMotePacket wizmote = WizMotePacket::build(info, data, size);
+
   ESP_LOGI("wizmote", "Legitimate Packet Intercepted -> Button: %d | Sequence: %d", wizmote.button, wizmote.sequence);
 
   if (this->last_sequence_[wizmote.mac_address] == wizmote.sequence) {
-    return;
+    return true;
   }
   this->last_sequence_[wizmote.mac_address] = wizmote.sequence;
 
   this->on_button_->trigger(wizmote);
+  return true;
 }
 
 }  // namespace wizmote
