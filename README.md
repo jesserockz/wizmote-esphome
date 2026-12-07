@@ -1,3 +1,6 @@
+## Original Project
+github://jesserockz/wizmote-esphome
+
 # ESPHome WizMote Receiver
 
 A pair of simple ESPHome components to receive button presses from the WizMote.
@@ -17,7 +20,8 @@ Insert this code after your Core Configuration:
 
 ```yaml
 external_components:
-  - source: github://jesserockz/wizmote-esphome
+  - source: github://UnleashedMors/wizmote-esphome
+    refresh: always
     components:
       - esp_now
       - wizmote
@@ -33,14 +37,20 @@ wizmote:
         - homeassistant.event:
             event: esphome.wizmote_choose
             data:
-              mac: !lambda 'return format_hex(data.bssid, 6);'
+              mac: !lambda |-
+                char buf[13];
+                format_hex_to(buf, data.bssid, 6);
+                return std::string(buf);
               button: !lambda 'return data.button - 15;'
               sequence: !lambda 'return data.sequence;'
       else:
         - homeassistant.event:
             event: esphome.wizmote_action
             data:
-              mac: !lambda 'return format_hex(data.bssid, 6);'
+              mac: !lambda |-
+                char buf[13];
+                format_hex_to(buf, data.bssid, 6);
+                return std::string(buf);
               button: !lambda 'return data.button;'
               sequence: !lambda 'return data.sequence;'
 

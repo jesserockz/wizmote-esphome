@@ -1,10 +1,13 @@
 #pragma once
 
-#include "esphome/components/esp_now/esp_now_component.h"
+#include "esphome/components/espnow/espnow_component.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/helpers.h"
 
+#include <cinttypes>
+#include <cstring>
 #include <map>
+#include <vector>
 
 namespace esphome {
 namespace wizmote {
@@ -32,23 +35,37 @@ typedef struct __attribute__((__packed__)) WizMotePacket {
   uint8_t batteryLevel; // WiZMote batteryLevel out of 100
   uint8_t mac[4];       // CCM MAC (Message Authentication Code)
 
-  static inline WizMotePacket build(esp_now::ESPNowPacket espnow_packet) {
-    WizMotePacket packet;
-    memcpy(packet.bssid, espnow_packet.get_bssid().data(), 6);
-    memcpy(&packet.program, espnow_packet.get_data().data(), espnow_packet.get_data().size());
+  static inline WizMotePacket build(const espnow::ESPNowRecvInfo &info, const uint8_t *data, size_t size) {
+    WizMotePacket packet{};
+    memcpy(packet.bssid, info.src_addr, 6);
+    size_t copy_len = size < (sizeof(WizMotePacket) - 6) ? size : (sizeof(WizMotePacket) - 6);
+    memcpy(&packet.program, data, copy_len);
     return packet;
   }
 } WizMotePacket;
 
-class WizMoteListener : public esp_now::ESPNowListener {
+class WizMoteListener {
  public:
-  void on_esp_now_message(esp_now::ESPNowPacket packet) override;
+  void handle_packet(const espnow::ESPNowRecvInfo &info, const uint8_t *data, size_t size);
 
   Trigger<WizMotePacket> *get_on_button_trigger() { return this->on_button_; }
 
  protected:
   std::map<MACAddress, uint32_t> last_sequence_;
   Trigger<WizMotePacket> *on_button_ = new Trigger<WizMotePacket>();
+};
+
+template<typename... Ts>
+class WizMoteReceiveAction : public Action<const espnow::ESPNowRecvInfo &, const std::vector<uint8_t> &, Ts...> {
+ public:
+  explicit WizMoteReceiveAction(WizMoteListener *listener) : listener_(listener) {}
+
+  void play(const espnow::ESPNowRecvInfo &info, const std::vector<uint8_t> &data, Ts... x) override {
+    this->listener_->handle_packet(info, data.data(), data.size());
+  }
+
+ protected:
+  WizMoteListener *listener_;
 };
 
 }  // namespace wizmote
