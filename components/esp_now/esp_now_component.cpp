@@ -65,12 +65,23 @@ void ESPNowComponent::loop() {
   while (!receive_queue_.empty()) {
     std::unique_ptr<ESPNowPacket> packet = std::move(this->receive_queue_.front());
     this->receive_queue_.pop();
-#if ESPHOME_VERSION_CODE >= VERSION_CODE(2022, 1, 0)
-    ESP_LOGD(TAG, "mac: %s, data: %s", format_hex_pretty(packet->get_bssid().data(), 6).c_str(),
-             format_hex_pretty(packet->get_data()).c_str());
-#else
-    ESP_LOGD(TAG, "mac: %s, data: %s", hexencode(packet->get_bssid().data(), 6).c_str(),
-             hexencode(packet->get_data()).c_str());
+#if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_DEBUG
+    {
+      // Format locally so we don't depend on ESPHome helpers: the std::string
+      // returning format_hex_pretty() was removed in recent ESPHome versions.
+      const auto bssid = packet->get_bssid();
+      const auto data = packet->get_data();
+      char mac_str[6 * 3];
+      static char data_str[250 * 3 + 1];  // ESP-NOW max payload is 250 bytes; static to spare the stack
+      char *p = mac_str;
+      for (size_t i = 0; i < bssid.size(); i++)
+        p += snprintf(p, sizeof(mac_str) - (p - mac_str), i ? ":%02X" : "%02X", bssid[i]);
+      data_str[0] = '\0';
+      p = data_str;
+      for (size_t i = 0; i < data.size() && i < 250; i++)
+        p += snprintf(p, sizeof(data_str) - (p - data_str), i ? ".%02X" : "%02X", data[i]);
+      ESP_LOGD(TAG, "mac: %s, data: %s", mac_str, data_str);
+    }
 #endif
     for (auto *listener : this->listeners_)
       listener->on_esp_now_message(*packet);
